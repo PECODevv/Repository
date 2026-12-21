@@ -215,8 +215,8 @@ function validateUsername(username) {
 }
 
 function validatePassword(password) {
-  if (typeof password !== 'string' || password.length < 8) {
-    throw new Error('รหัสผ่านต้องมีความยาวอย่างน้อย 8 ตัวอักษร');
+  if (typeof password !== 'string' || password.length < 4) {
+    throw new Error('รหัสผ่านต้องมีความยาวอย่างน้อย 4 ตัว');
   }
   if (password.length > 128) {
     throw new Error('รหัสผ่านต้องไม่เกิน 128 ตัวอักษร');

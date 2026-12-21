@@ -144,8 +144,8 @@ export function AppsScriptLoginPanel({
       );
       return;
     }
-    if (password.length < 8) {
-      setFormError('รหัสผ่านต้องมีความยาวอย่างน้อย 8 ตัวอักษร');
+    if (password.length < 4) {
+      setFormError('รหัสผ่านต้องมีความยาวอย่างน้อย 4 ตัว');
       return;
     }
     if (password !== confirmPassword) {
@@ -252,7 +252,7 @@ export function AppsScriptLoginPanel({
                 htmlFor="as-setup-password"
                 className="block text-xs font-semibold text-slate-700"
               >
-                รหัสผ่าน (8+ ตัวอักษร)
+                รหัสผ่าน (4 ตัวขึ้นไป)
               </label>
               <input
                 id="as-setup-password"

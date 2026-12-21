@@ -94,8 +94,8 @@ export function UserManagementModal({
       );
       return;
     }
-    if (newPassword.length < 8) {
-      setErrorMessage('รหัสผ่านต้องมีความยาวอย่างน้อย 8 ตัวอักษร');
+    if (newPassword.length < 4) {
+      setErrorMessage('รหัสผ่านต้องมีความยาวอย่างน้อย 4 ตัว');
       return;
     }
 
@@ -131,8 +131,8 @@ export function UserManagementModal({
   const handleConfirmResetPassword = async (username: string) => {
     setErrorMessage(null);
     setSuccessMessage(null);
-    if (resetPasswordValue.length < 8) {
-      setErrorMessage('รหัสผ่านใหม่ต้องมีความยาวอย่างน้อย 8 ตัวอักษร');
+    if (resetPasswordValue.length < 4) {
+      setErrorMessage('รหัสผ่านใหม่ต้องมีความยาวอย่างน้อย 4 ตัว');
       return;
     }
     setIsSaving(true);
@@ -269,7 +269,7 @@ export function UserManagementModal({
                 type="password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="รหัสผ่านเริ่มต้น (อย่างน้อย 8 ตัว)"
+                placeholder="รหัสผ่านเริ่มต้น (อย่างน้อย 4 ตัว)"
                 disabled={isSaving}
                 className="min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#1E40AF] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#1E40AF]"
               />
@@ -389,7 +389,7 @@ export function UserManagementModal({
                             onChange={(e) =>
                               setResetPasswordValue(e.target.value)
                             }
-                            placeholder="ตั้งรหัสผ่านใหม่ (อย่างน้อย 8 ตัวอักษร)"
+                            placeholder="ตั้งรหัสผ่านใหม่ (อย่างน้อย 4 ตัว)"
                             disabled={isSaving}
                             className="min-h-9 min-w-44 flex-1 rounded-md border border-slate-300 bg-white px-3 text-xs text-slate-900 focus:border-[#1E40AF] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#1E40AF]"
                           />
