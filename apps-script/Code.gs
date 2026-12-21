@@ -61,6 +61,11 @@ var ALLOWED_ROLES = {
  * (เลือกฟังก์ชันนี้แล้วกด Run ครั้งเดียวหลังวางโค้ด หรือเมื่อเจอ Request had insufficient authentication scopes)
  */
 function authorizeScopes() {
+  // บรรทัดด้านล่างไม่ถูกเรียกใช้งานจริง แต่ช่วยให้ Apps Script ขอสิทธิ์อ่าน+เขียนครบ (drive และ spreadsheets แทน readonly)
+  if (false) {
+    DriveApp.createFolder('__scope_check__');
+    SpreadsheetApp.create('__scope_check__');
+  }
   DriveApp.getRootFolder();
   SpreadsheetApp.getActiveSpreadsheet();
   UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/about?fields=user', {
@@ -68,7 +73,7 @@ function authorizeScopes() {
     headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
     muteHttpExceptions: true,
   });
-  Logger.log('อนุญาตสิทธิ์ Google Drive และ Google Sheets เรียบร้อยแล้ว');
+  Logger.log('อนุญาตสิทธิ์ Google Drive และ Google Sheets (อ่าน+เขียน) เรียบร้อยแล้ว');
 }
 
 function doGet() {
