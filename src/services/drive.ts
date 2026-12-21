@@ -1,4 +1,11 @@
-import type { AlbumItem, DriveUserMeta, PhotoItem } from '../types/album';
+import type {
+  AlbumItem,
+  DeepSearchResults,
+  DriveUserMeta,
+  PhotoItem,
+  SearchResultFolder,
+  SearchResultPhoto,
+} from '../types/album';
 import { TokenExpiredError } from '../utils/authError';
 
 export type TokenProvider = () => Promise<string>;
@@ -225,6 +232,202 @@ export async function listPhotos(
   } while (pageToken);
 
   return photos;
+}
+
+export async function searchDeepDrive(
+  getToken: TokenProvider,
+  rootFolderId: string,
+  currentUserEmail: string,
+  rawQuery: string,
+  signal?: AbortSignal
+): Promise<DeepSearchResults> {
+  const trimmed = rawQuery.trim();
+  if (!trimmed) {
+    return { folders: [], photos: [], truncated: false };
+  }
+
+  const MAX_FOLDERS = 120;
+  const MAX_PHOTOS = 100;
+  const BATCH_SIZE = 12;
+  const qLower = trimmed.toLowerCase();
+  const escapedQuery = trimmed.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+
+  const folderMetaById = new Map<string, AlbumItem>();
+  const pathById = new Map<string, AlbumItem[]>();
+  const visited = new Set<string>([rootFolderId]);
+  pathById.set(rootFolderId, []);
+
+  let frontier: string[] = [rootFolderId];
+  const allFolderIds: string[] = [rootFolderId];
+  let truncated = false;
+
+  while (frontier.length > 0 && allFolderIds.length < MAX_FOLDERS) {
+    const nextFrontier: string[] = [];
+    for (let b = 0; b < frontier.length; b += BATCH_SIZE) {
+      if (allFolderIds.length >= MAX_FOLDERS) {
+        truncated = true;
+        break;
+      }
+      const batch = frontier.slice(b, b + BATCH_SIZE);
+      const parentClause = batch
+        .map((id) => `'${id.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}' in parents`)
+        .join(' or ');
+      const q = `(${parentClause}) and mimeType = 'application/vnd.google-apps.folder' and trashed = false`;
+
+      let pageToken: string | undefined;
+      do {
+        const token = await getToken();
+        const params = new URLSearchParams({
+          q,
+          orderBy: 'createdTime desc',
+          pageSize: '100',
+          supportsAllDrives: 'true',
+          includeItemsFromAllDrives: 'true',
+          fields:
+            'nextPageToken,files(id,name,parents,createdTime,owners(displayName,emailAddress,me),lastModifyingUser(displayName,emailAddress,me))',
+        });
+        if (pageToken) params.set('pageToken', pageToken);
+
+        const response = await fetch(`${DRIVE_FILES_URL}?${params.toString()}`, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal,
+        });
+        if (!response.ok) {
+          await throwDriveError(response, 'ค้นหาโฟลเดอร์ย่อย');
+        }
+        const data = (await response.json()) as {
+          nextPageToken?: string;
+          files?: Array<RawDriveFile & { parents?: string[] }>;
+        };
+
+        for (const file of data.files ?? []) {
+          if (visited.has(file.id)) continue;
+          if (allFolderIds.length >= MAX_FOLDERS) {
+            truncated = true;
+            break;
+          }
+          visited.add(file.id);
+
+          const parentId =
+            file.parents?.find((pid) => pathById.has(pid)) ??
+            (batch.length === 1 ? batch[0] : rootFolderId);
+          const uploader = resolveUploader(file);
+          const albumItem: AlbumItem = {
+            id: file.id,
+            name: file.name,
+            createdTime: file.createdTime ?? '',
+            uploaderName: uploader.name,
+            uploaderEmail: uploader.email,
+            isOwner: resolveIsOwner(file, currentUserEmail),
+          };
+          const fullPath = [...(pathById.get(parentId) ?? []), albumItem];
+          pathById.set(file.id, fullPath);
+          folderMetaById.set(file.id, albumItem);
+          allFolderIds.push(file.id);
+          nextFrontier.push(file.id);
+        }
+
+        pageToken = data.nextPageToken;
+      } while (pageToken && allFolderIds.length < MAX_FOLDERS);
+    }
+    frontier = nextFrontier;
+  }
+
+  const folders: SearchResultFolder[] = [];
+  for (let i = 1; i < allFolderIds.length; i++) {
+    const fid = allFolderIds[i];
+    const item = folderMetaById.get(fid);
+    if (!item) continue;
+    const folderPath = pathById.get(fid) ?? [item];
+    const pathLabel = folderPath.map((p) => p.name).join(' / ');
+    if (
+      item.name.toLowerCase().includes(qLower) ||
+      pathLabel.toLowerCase().includes(qLower) ||
+      item.uploaderName.toLowerCase().includes(qLower) ||
+      item.uploaderEmail.toLowerCase().includes(qLower)
+    ) {
+      folders.push({ ...item, folderPath, pathLabel });
+    }
+  }
+
+  const photos: SearchResultPhoto[] = [];
+  const seenPhotoIds = new Set<string>();
+  for (let b = 0; b < allFolderIds.length && photos.length < MAX_PHOTOS; b += BATCH_SIZE) {
+    const batch = allFolderIds.slice(b, b + BATCH_SIZE);
+    const parentClause = batch
+      .map((id) => `'${id.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}' in parents`)
+      .join(' or ');
+    const q = `(${parentClause}) and mimeType contains 'image/' and name contains '${escapedQuery}' and trashed = false`;
+
+    let pageToken: string | undefined;
+    do {
+      const token = await getToken();
+      const params = new URLSearchParams({
+        q,
+        orderBy: 'createdTime desc',
+        pageSize: '100',
+        supportsAllDrives: 'true',
+        includeItemsFromAllDrives: 'true',
+        fields:
+          'nextPageToken,files(id,name,parents,mimeType,size,createdTime,thumbnailLink,owners(displayName,emailAddress,me),lastModifyingUser(displayName,emailAddress,me))',
+      });
+      if (pageToken) params.set('pageToken', pageToken);
+
+      const response = await fetch(`${DRIVE_FILES_URL}?${params.toString()}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        signal,
+      });
+      if (!response.ok) {
+        await throwDriveError(response, 'ค้นหารูปภาพในโฟลเดอร์ย่อย');
+      }
+      const data = (await response.json()) as {
+        nextPageToken?: string;
+        files?: Array<RawDriveFile & { parents?: string[] }>;
+      };
+
+      for (const file of data.files ?? []) {
+        if (seenPhotoIds.has(file.id)) continue;
+        if (photos.length >= MAX_PHOTOS) {
+          truncated = true;
+          break;
+        }
+        seenPhotoIds.add(file.id);
+
+        const parentId =
+          file.parents?.find((pid) => pathById.has(pid)) ?? rootFolderId;
+        const folderPath = pathById.get(parentId) ?? [];
+        const pathLabel =
+          folderPath.length > 0
+            ? folderPath.map((p) => p.name).join(' / ')
+            : 'คลังบันทึกภาพ';
+        const folderName =
+          folderPath.length > 0
+            ? folderPath[folderPath.length - 1].name
+            : 'คลังบันทึกภาพ';
+        const uploader = resolveUploader(file);
+
+        photos.push({
+          id: file.id,
+          name: file.name,
+          mimeType: file.mimeType,
+          size: file.size,
+          createdTime: file.createdTime ?? '',
+          thumbnailLink: file.thumbnailLink,
+          uploaderName: uploader.name,
+          uploaderEmail: uploader.email,
+          isOwner: resolveIsOwner(file, currentUserEmail),
+          folderId: parentId,
+          folderName,
+          folderPath,
+          pathLabel,
+        });
+      }
+
+      pageToken = data.nextPageToken;
+    } while (pageToken && photos.length < MAX_PHOTOS);
+  }
+
+  return { folders, photos, truncated };
 }
 
 function buildSizedThumbnailUrl(thumbnailLink: string, size = 400): string {

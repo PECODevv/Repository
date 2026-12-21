@@ -42,6 +42,7 @@ import {
   asListAlbums,
   asListPhotos,
   asRenameFolder,
+  asSearchDeep,
   asTrashItem,
   logoutAppsScript,
   type AppsScriptAuthResponse,
@@ -51,6 +52,7 @@ import {
   listAlbums,
   listPhotos,
   renameDriveFolder,
+  searchDeepDrive,
   trashDriveItem,
 } from './services/drive';
 import { appendLogRows } from './services/sheets';
@@ -59,7 +61,13 @@ import {
   loadCentralWorkspaceConfig,
   type CentralWorkspaceConfig,
 } from './services/workspaceConfig';
-import type { AlbumItem, PhotoItem, UserProfile } from './types/album';
+import type {
+  AlbumItem,
+  DeepSearchResults,
+  PhotoItem,
+  SearchResultPhoto,
+  UserProfile,
+} from './types/album';
 import { isTokenExpiredError } from './utils/authError';
 
 type DeleteTarget =
@@ -127,6 +135,9 @@ function PhotoArchiveApp() {
   const [activeViewerPhoto, setActiveViewerPhoto] = useState<PhotoItem | null>(
     null
   );
+  const [viewerPhotosOverride, setViewerPhotosOverride] = useState<
+    SearchResultPhoto[] | null
+  >(null);
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [uploadTargetAlbum, setUploadTargetAlbum] = useState<AlbumItem | null>(
     null
@@ -444,6 +455,45 @@ function PhotoArchiveApp() {
     [loadFolderContents]
   );
 
+  const handleOpenFolderPath = useCallback(
+    async (path: AlbumItem[]) => {
+      if (path.length === 0) return;
+      const target = path[path.length - 1];
+      setViewerPhotosOverride(null);
+      setActiveViewerPhoto(null);
+      setFolderStack(path);
+      await loadFolderContents(target);
+    },
+    [loadFolderContents]
+  );
+
+  const handleDeepSearch = useCallback(
+    async (query: string, signal?: AbortSignal): Promise<DeepSearchResults> => {
+      if (isAppsScriptMode) {
+        return asSearchDeep(query, workspaceConfig.driveFolderId || undefined, signal);
+      }
+      if (!workspaceConfig.driveFolderId || !user) {
+        return { folders: [], photos: [], truncated: false };
+      }
+      return searchDeepDrive(
+        getValidToken,
+        workspaceConfig.driveFolderId,
+        user.emailAddress,
+        query,
+        signal
+      );
+    },
+    [isAppsScriptMode, workspaceConfig.driveFolderId, user, getValidToken]
+  );
+
+  const handleOpenSearchedPhoto = useCallback(
+    (photo: SearchResultPhoto, allMatchedPhotos: SearchResultPhoto[]) => {
+      setViewerPhotosOverride(allMatchedPhotos);
+      setActiveViewerPhoto(photo);
+    },
+    []
+  );
+
   const handleBackToAlbums = useCallback(() => {
     albumAbortRef.current?.abort();
     albumFetchIdRef.current += 1;
@@ -451,6 +501,7 @@ function PhotoArchiveApp() {
     setSubfolders([]);
     setPhotos([]);
     setActiveViewerPhoto(null);
+    setViewerPhotosOverride(null);
     setIsLoadingPhotos(false);
     setIsEditingWorkspace(false);
     setErrorBanner(null);
@@ -544,6 +595,9 @@ function PhotoArchiveApp() {
             itemName: photo.name,
           });
           setPhotos((prev) => prev.filter((p) => p.id !== photo.id));
+          setViewerPhotosOverride((prev) =>
+            prev ? prev.filter((p) => p.id !== photo.id) : null
+          );
           if (activeViewerPhoto?.id === photo.id) {
             setActiveViewerPhoto(null);
           }
@@ -615,6 +669,9 @@ function PhotoArchiveApp() {
 
         // อัปเดตหน้าจอทันทีหลังจากย้ายรูปใน Drive สำเร็จ
         setPhotos((prev) => prev.filter((p) => p.id !== photo.id));
+        setViewerPhotosOverride((prev) =>
+          prev ? prev.filter((p) => p.id !== photo.id) : null
+        );
         if (activeViewerPhoto?.id === photo.id) {
           setActiveViewerPhoto(null);
         }
@@ -1685,6 +1742,17 @@ function PhotoArchiveApp() {
                 loadAlbumCoverBlobUrl={
                   isAppsScriptMode ? loadAlbumCoverBlobUrl : undefined
                 }
+                loadPhotoBlobUrl={isAppsScriptMode ? loadPhotoBlobUrl : undefined}
+                onDeepSearch={handleDeepSearch}
+                onSelectFolderPath={handleOpenFolderPath}
+                onOpenSearchedPhoto={handleOpenSearchedPhoto}
+                onRequestDeletePhoto={(photo) =>
+                  setDeleteTarget({
+                    type: 'photo',
+                    photo,
+                    albumName: photo.folderName,
+                  })
+                }
                 ownerFilter={ownerFilter}
                 onOwnerFilterChange={setOwnerFilter}
                 onSelectAlbum={handleSelectAlbum}
@@ -1704,19 +1772,26 @@ function PhotoArchiveApp() {
       </div>
 
       <Viewer
-        photos={photos}
+        photos={viewerPhotosOverride ?? photos}
         activePhoto={activeViewerPhoto}
         getValidToken={getValidToken}
         loadPhotoBlobUrl={isAppsScriptMode ? loadPhotoBlobUrl : undefined}
         isBusy={isBusy}
-        onClose={() => setActiveViewerPhoto(null)}
+        onClose={() => {
+          setActiveViewerPhoto(null);
+          setViewerPhotosOverride(null);
+        }}
         onChangePhoto={(photo) => setActiveViewerPhoto(photo)}
         onRequestDelete={(photo) => {
-          if (!selectedAlbum) return;
+          const matchedFromSearch = viewerPhotosOverride?.find(
+            (item) => item.id === photo.id
+          );
+          const albumName = matchedFromSearch?.folderName ?? selectedAlbum?.name;
+          if (!albumName) return;
           setDeleteTarget({
             type: 'photo',
             photo,
-            albumName: selectedAlbum.name,
+            albumName,
           });
         }}
         onTokenExpired={handleAuthExpired}

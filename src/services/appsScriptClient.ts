@@ -1,4 +1,10 @@
-import type { AlbumItem, PhotoItem } from '../types/album';
+import type {
+  AlbumItem,
+  DeepSearchResults,
+  PhotoItem,
+  SearchResultFolder,
+  SearchResultPhoto,
+} from '../types/album';
 import { TokenExpiredError } from '../utils/authError';
 
 export interface AppsScriptUser {
@@ -295,6 +301,125 @@ export async function asListPhotos(
     { signal }
   );
   return data.photos ?? [];
+}
+
+async function fallbackClientDeepSearch(
+  query: string,
+  rootFolderId?: string,
+  signal?: AbortSignal
+): Promise<DeepSearchResults> {
+  const MAX_FOLDERS = 45;
+  const MAX_PHOTOS = 100;
+  const CONCURRENCY = 4;
+  const qLower = query.trim().toLowerCase();
+
+  const folders: SearchResultFolder[] = [];
+  const photos: SearchResultPhoto[] = [];
+  const visited = new Set<string>();
+  const queue: Array<{ folderId?: string; path: AlbumItem[] }> = [
+    { folderId: rootFolderId, path: [] },
+  ];
+  let processedFolders = 0;
+  let truncated = false;
+
+  while (queue.length > 0 && processedFolders < MAX_FOLDERS) {
+    if (signal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+    const batch = queue.splice(0, Math.min(CONCURRENCY, MAX_FOLDERS - processedFolders));
+    processedFolders += batch.length;
+
+    await Promise.all(
+      batch.map(async (node) => {
+        const currentFolder = node.path[node.path.length - 1];
+        const childrenPromise = asListAlbums(node.folderId, signal);
+        const photosPromise = currentFolder
+          ? asListPhotos(currentFolder.id, signal)
+          : Promise.resolve<PhotoItem[]>([]);
+
+        const [childFolders, folderPhotos] = await Promise.all([
+          childrenPromise,
+          photosPromise,
+        ]);
+
+        for (const child of childFolders) {
+          if (visited.has(child.id)) continue;
+          visited.add(child.id);
+          const nextPath = [...node.path, child];
+          const pathLabel = nextPath.map((item) => item.name).join(' / ');
+          if (
+            child.name.toLowerCase().includes(qLower) ||
+            pathLabel.toLowerCase().includes(qLower) ||
+            child.uploaderName.toLowerCase().includes(qLower) ||
+            child.uploaderEmail.toLowerCase().includes(qLower)
+          ) {
+            folders.push({ ...child, folderPath: nextPath, pathLabel });
+          }
+          queue.push({ folderId: child.id, path: nextPath });
+        }
+
+        if (currentFolder && photos.length < MAX_PHOTOS) {
+          const pathLabel = node.path.map((item) => item.name).join(' / ');
+          for (const ph of folderPhotos) {
+            if (photos.length >= MAX_PHOTOS) {
+              truncated = true;
+              break;
+            }
+            if (
+              ph.name.toLowerCase().includes(qLower) ||
+              ph.uploaderName.toLowerCase().includes(qLower) ||
+              ph.uploaderEmail.toLowerCase().includes(qLower)
+            ) {
+              photos.push({
+                ...ph,
+                folderId: currentFolder.id,
+                folderName: currentFolder.name,
+                folderPath: node.path,
+                pathLabel,
+              });
+            }
+          }
+        }
+      })
+    );
+  }
+
+  if (queue.length > 0) {
+    truncated = true;
+  }
+
+  return { folders, photos, truncated };
+}
+
+export async function asSearchDeep(
+  query: string,
+  parentFolderId?: string,
+  signal?: AbortSignal
+): Promise<DeepSearchResults> {
+  const trimmed = query.trim();
+  if (!trimmed) {
+    return { folders: [], photos: [], truncated: false };
+  }
+  try {
+    const data = await callBridge<BridgeBaseResponse & DeepSearchResults>(
+      null,
+      'searchDeep',
+      parentFolderId ? { query: trimmed, parentFolderId } : { query: trimmed },
+      { signal }
+    );
+    return {
+      folders: data.folders ?? [],
+      photos: data.photos ?? [],
+      truncated: Boolean(data.truncated),
+    };
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err;
+    const msg = err instanceof Error ? err.message : '';
+    if (msg.includes('ไม่รองรับคำสั่ง: searchDeep')) {
+      return fallbackClientDeepSearch(trimmed, parentFolderId, signal);
+    }
+    throw err;
+  }
 }
 
 export async function asFetchAlbumCoverBlobUrl(

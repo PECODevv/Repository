@@ -34,6 +34,24 @@ export interface PhotoItem {
   isOwner: boolean;
 }
 
+export interface SearchResultFolder extends AlbumItem {
+  folderPath: AlbumItem[];
+  pathLabel: string;
+}
+
+export interface SearchResultPhoto extends PhotoItem {
+  folderId: string;
+  folderName: string;
+  folderPath: AlbumItem[];
+  pathLabel: string;
+}
+
+export interface DeepSearchResults {
+  folders: SearchResultFolder[];
+  photos: SearchResultPhoto[];
+  truncated?: boolean;
+}
+
 export type SheetLogAction = 'อัปโหลด' | 'ลบ' | 'เปลี่ยนชื่อ' | 'สร้างโฟลเดอร์';
 
 export interface SheetLogEntry {

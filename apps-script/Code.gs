@@ -131,6 +131,8 @@ function doPost(e) {
         return handleListAlbums(session, payload);
       case 'listPhotos':
         return handleListPhotos(session, payload);
+      case 'searchDeep':
+        return handleSearchDeep(session, payload);
       case 'getAlbumCover':
         return handleGetAlbumCover(payload);
       case 'getPhotoData':
@@ -1006,6 +1008,245 @@ function handleListPhotos(session, payload) {
   } while (pageToken);
 
   return jsonResponse({ ok: true, photos: photos });
+}
+
+function handleSearchDeep(session, payload) {
+  var ids = getWorkspaceIds();
+  var rootId =
+    typeof payload.parentFolderId === 'string' && payload.parentFolderId.trim()
+      ? payload.parentFolderId.trim()
+      : ids.driveFolderId;
+
+  var rawQuery = typeof payload.query === 'string' ? payload.query.trim() : '';
+  if (!rootId) {
+    throw new Error('ยังไม่ได้ตั้งค่าโฟลเดอร์กลาง Google Drive');
+  }
+  if (!rawQuery) {
+    return jsonResponse({ ok: true, folders: [], photos: [], truncated: false });
+  }
+
+  var MAX_FOLDERS = 120;
+  var MAX_PHOTOS = 100;
+  var BATCH_SIZE = 12;
+  var qLower = rawQuery.toLowerCase();
+  var escapedQuery = escapeDriveQueryValue(rawQuery);
+
+  var folderMetaById = {};
+  var pathById = {};
+  var visited = {};
+  visited[rootId] = true;
+  pathById[rootId] = [];
+
+  var frontier = [rootId];
+  var allFolderIds = [rootId];
+  var truncated = false;
+
+  while (frontier.length > 0 && allFolderIds.length < MAX_FOLDERS) {
+    var nextFrontier = [];
+    for (var b = 0; b < frontier.length; b += BATCH_SIZE) {
+      if (allFolderIds.length >= MAX_FOLDERS) {
+        truncated = true;
+        break;
+      }
+      var batch = frontier.slice(b, b + BATCH_SIZE);
+      var parentClauses = [];
+      for (var p = 0; p < batch.length; p++) {
+        parentClauses.push("'" + escapeDriveQueryValue(batch[p]) + "' in parents");
+      }
+      var folderQ =
+        '(' +
+        parentClauses.join(' or ') +
+        ") and mimeType = 'application/vnd.google-apps.folder' and trashed = false";
+
+      var pageToken = '';
+      do {
+        var folderUrl =
+          DRIVE_FILES_API +
+          '?q=' +
+          encodeURIComponent(folderQ) +
+          '&orderBy=' +
+          encodeURIComponent('createdTime desc') +
+          '&pageSize=100' +
+          '&supportsAllDrives=true&includeItemsFromAllDrives=true' +
+          '&fields=' +
+          encodeURIComponent(
+            'nextPageToken,files(id,name,parents,createdTime,appProperties,owners(displayName,emailAddress),lastModifyingUser(displayName,emailAddress))'
+          ) +
+          (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : '');
+
+        var folderData = driveFetchJson(
+          folderUrl,
+          { method: 'get', headers: getOAuthHeaders() },
+          'ค้นหาโฟลเดอร์ย่อย'
+        );
+
+        var foundFolders = folderData.files || [];
+        for (var i = 0; i < foundFolders.length; i++) {
+          var f = foundFolders[i];
+          if (visited[f.id]) continue;
+          if (allFolderIds.length >= MAX_FOLDERS) {
+            truncated = true;
+            break;
+          }
+          visited[f.id] = true;
+
+          var parentId = '';
+          if (f.parents && f.parents.length > 0) {
+            for (var pi = 0; pi < f.parents.length; pi++) {
+              if (pathById[f.parents[pi]]) {
+                parentId = f.parents[pi];
+                break;
+              }
+            }
+          }
+          if (!parentId && batch.length === 1) {
+            parentId = batch[0];
+          }
+
+          var own = resolveFileOwnership(f, session);
+          var albumItem = {
+            id: f.id,
+            name: f.name,
+            createdTime: f.createdTime || '',
+            uploaderName: own.uploaderName,
+            uploaderEmail: own.uploaderEmail,
+            isOwner: own.isOwner,
+          };
+          var parentPath = parentId && pathById[parentId] ? pathById[parentId] : [];
+          var fullPath = parentPath.concat([albumItem]);
+          pathById[f.id] = fullPath;
+          folderMetaById[f.id] = albumItem;
+          allFolderIds.push(f.id);
+          nextFrontier.push(f.id);
+        }
+
+        pageToken = folderData.nextPageToken || '';
+      } while (pageToken && allFolderIds.length < MAX_FOLDERS);
+    }
+    frontier = nextFrontier;
+  }
+
+  var matchedFolders = [];
+  for (var fi = 1; fi < allFolderIds.length; fi++) {
+    var fid = allFolderIds[fi];
+    var fItem = folderMetaById[fid];
+    var fPath = pathById[fid] || [fItem];
+    var pathNames = [];
+    for (var pn = 0; pn < fPath.length; pn++) {
+      pathNames.push(fPath[pn].name);
+    }
+    var pathLabel = pathNames.join(' / ');
+    if (
+      String(fItem.name || '').toLowerCase().indexOf(qLower) !== -1 ||
+      pathLabel.toLowerCase().indexOf(qLower) !== -1 ||
+      String(fItem.uploaderName || '').toLowerCase().indexOf(qLower) !== -1 ||
+      String(fItem.uploaderEmail || '').toLowerCase().indexOf(qLower) !== -1
+    ) {
+      matchedFolders.push({
+        id: fItem.id,
+        name: fItem.name,
+        createdTime: fItem.createdTime,
+        uploaderName: fItem.uploaderName,
+        uploaderEmail: fItem.uploaderEmail,
+        isOwner: fItem.isOwner,
+        folderPath: fPath,
+        pathLabel: pathLabel,
+      });
+    }
+  }
+
+  var matchedPhotos = [];
+  var seenPhotoIds = {};
+  for (var pb = 0; pb < allFolderIds.length && matchedPhotos.length < MAX_PHOTOS; pb += BATCH_SIZE) {
+    var pBatch = allFolderIds.slice(pb, pb + BATCH_SIZE);
+    var pClauses = [];
+    for (var pp = 0; pp < pBatch.length; pp++) {
+      pClauses.push("'" + escapeDriveQueryValue(pBatch[pp]) + "' in parents");
+    }
+    var photoQ =
+      '(' +
+      pClauses.join(' or ') +
+      ") and mimeType contains 'image/' and name contains '" +
+      escapedQuery +
+      "' and trashed = false";
+
+    var photoPageToken = '';
+    do {
+      var photoUrl =
+        DRIVE_FILES_API +
+        '?q=' +
+        encodeURIComponent(photoQ) +
+        '&orderBy=' +
+        encodeURIComponent('createdTime desc') +
+        '&pageSize=100' +
+        '&supportsAllDrives=true&includeItemsFromAllDrives=true' +
+        '&fields=' +
+        encodeURIComponent(
+          'nextPageToken,files(id,name,parents,mimeType,size,createdTime,thumbnailLink,appProperties,owners(displayName,emailAddress),lastModifyingUser(displayName,emailAddress))'
+        ) +
+        (photoPageToken ? '&pageToken=' + encodeURIComponent(photoPageToken) : '');
+
+      var photoData = driveFetchJson(
+        photoUrl,
+        { method: 'get', headers: getOAuthHeaders() },
+        'ค้นหารูปภาพในโฟลเดอร์ย่อย'
+      );
+
+      var foundPhotos = photoData.files || [];
+      for (var k = 0; k < foundPhotos.length; k++) {
+        var ph = foundPhotos[k];
+        if (seenPhotoIds[ph.id]) continue;
+        if (matchedPhotos.length >= MAX_PHOTOS) {
+          truncated = true;
+          break;
+        }
+        seenPhotoIds[ph.id] = true;
+
+        var phParentId = rootId;
+        if (ph.parents && ph.parents.length > 0) {
+          for (var ppi = 0; ppi < ph.parents.length; ppi++) {
+            if (pathById[ph.parents[ppi]]) {
+              phParentId = ph.parents[ppi];
+              break;
+            }
+          }
+        }
+        var phPath = pathById[phParentId] || [];
+        var phPathNames = [];
+        for (var qn = 0; qn < phPath.length; qn++) {
+          phPathNames.push(phPath[qn].name);
+        }
+        var phPathLabel = phPathNames.length > 0 ? phPathNames.join(' / ') : 'คลังบันทึกภาพ';
+        var phFolderName =
+          phPath.length > 0 ? phPath[phPath.length - 1].name : 'คลังบันทึกภาพ';
+        var phOwn = resolveFileOwnership(ph, session);
+
+        matchedPhotos.push({
+          id: ph.id,
+          name: ph.name,
+          mimeType: ph.mimeType,
+          size: ph.size,
+          createdTime: ph.createdTime || '',
+          uploaderName: phOwn.uploaderName,
+          uploaderEmail: phOwn.uploaderEmail,
+          isOwner: phOwn.isOwner,
+          folderId: phParentId,
+          folderName: phFolderName,
+          folderPath: phPath,
+          pathLabel: phPathLabel,
+        });
+      }
+
+      photoPageToken = photoData.nextPageToken || '';
+    } while (photoPageToken && matchedPhotos.length < MAX_PHOTOS);
+  }
+
+  return jsonResponse({
+    ok: true,
+    folders: matchedFolders,
+    photos: matchedPhotos,
+    truncated: truncated,
+  });
 }
 
 function buildSizedThumbUrl(thumbnailLink, size) {
