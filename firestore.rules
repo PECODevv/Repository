@@ -1,0 +1,117 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isEmailVerified() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'it.support@practicum.co.th'
+      );
+    }
+
+    function isWorkspaceDomainMember() {
+      return existing().companyDomain == '' || (
+        request.auth.token.email is string &&
+        request.auth.token.email.lower().split('@').size() == 2 &&
+        request.auth.token.email.lower().split('@')[1] == existing().companyDomain.lower()
+      );
+    }
+
+    function isValidWorkspaceConfig(data) {
+      return data.keys().hasAll([
+          'driveFolderId',
+          'logSheetId',
+          'companyDomain',
+          'configuredByUid',
+          'configuredByName',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'driveFolderId',
+          'logSheetId',
+          'companyDomain',
+          'configuredByUid',
+          'configuredByName',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.driveFolderId is string &&
+        data.driveFolderId.size() >= 10 &&
+        data.driveFolderId.size() <= 200 &&
+        data.driveFolderId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.logSheetId is string &&
+        data.logSheetId.size() >= 10 &&
+        data.logSheetId.size() <= 200 &&
+        data.logSheetId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.companyDomain is string &&
+        data.companyDomain.size() <= 128 &&
+        (data.companyDomain == '' || data.companyDomain.matches('^[a-z0-9][a-z0-9.-]+\\.[a-z]{2,}$')) &&
+        data.configuredByUid is string &&
+        data.configuredByUid.size() >= 1 &&
+        data.configuredByUid.size() <= 128 &&
+        data.configuredByUid == request.auth.uid &&
+        data.configuredByName is string &&
+        data.configuredByName.size() >= 1 &&
+        data.configuredByName.size() <= 150 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isEmailVerified() && (request.auth.uid == adminId || isAdmin());
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    match /workspaceConfig/{configId} {
+      allow get: if isValidId(configId) && configId == 'default' && isEmailVerified() && (resource == null || isAdmin() || isWorkspaceDomainMember());
+      allow list: if false;
+      allow create: if isValidId(configId) &&
+        configId == 'default' &&
+        isAdmin() &&
+        isValidWorkspaceConfig(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(configId) &&
+        configId == 'default' &&
+        isAdmin() &&
+        isValidWorkspaceConfig(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'driveFolderId',
+          'logSheetId',
+          'companyDomain',
+          'configuredByUid',
+          'configuredByName',
+          'updatedAt'
+        ]) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(configId) && configId == 'default' && isAdmin();
+    }
+  }
+}

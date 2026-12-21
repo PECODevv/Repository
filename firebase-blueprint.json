@@ -1,0 +1,95 @@
+{
+  "entities": {
+    "WorkspaceConfig": {
+      "title": "WorkspaceConfig",
+      "description": "Shared organization Google Drive root folder ID, Google Sheets log ID, and allowed company email domain.",
+      "type": "object",
+      "properties": {
+        "driveFolderId": {
+          "type": "string",
+          "description": "Target Google Drive folder ID containing all organization photo album folders.",
+          "minLength": 10,
+          "maxLength": 200,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "logSheetId": {
+          "type": "string",
+          "description": "Target Google Sheets spreadsheet ID for upload and delete audit logs.",
+          "minLength": 10,
+          "maxLength": 200,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "companyDomain": {
+          "type": "string",
+          "description": "Optional lowercase company domain suffix (e.g. practicum.co.th) or empty string.",
+          "minLength": 0,
+          "maxLength": 128,
+          "pattern": "^(|[a-z0-9][a-z0-9.-]+\\.[a-z]{2,})$"
+        },
+        "configuredByUid": {
+          "type": "string",
+          "description": "Firebase UID of the administrator who saved this configuration.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "configuredByName": {
+          "type": "string",
+          "description": "Display name of the administrator who saved this configuration.",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the workspace configuration was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the workspace configuration was last updated."
+        }
+      },
+      "required": [
+        "driveFolderId",
+        "logSheetId",
+        "companyDomain",
+        "configuredByUid",
+        "configuredByName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Marker document granting workspace configuration administration rights to a Firebase UID.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Administrator role identifier."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/workspaceConfig/{configId}": {
+      "schema": {
+        "$ref": "#/entities/WorkspaceConfig"
+      },
+      "description": "Singleton organization Drive folder and Sheets log configuration stored at /workspaceConfig/default."
+    },
+    "/admins/{adminId}": {
+      "schema": {
+        "$ref": "#/entities/AdminUser"
+      },
+      "description": "Administrator allowlist documents keyed by Firebase Auth UID."
+    }
+  }
+}

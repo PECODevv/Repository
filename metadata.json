@@ -1,0 +1,6 @@
+{
+  "name": "คลังภาพองค์กร — อัลบั้มรูปภายในบริษัท",
+  "description": "เว็บแอปคลังอัลบั้มรูปภายในองค์กร เชื่อมต่อ Google Drive และบันทึกประวัติการใช้งานลง Google Sheets",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
