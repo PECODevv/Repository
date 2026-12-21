@@ -56,6 +56,21 @@ var ALLOWED_ROLES = {
   user: true,
 };
 
+/**
+ * ฟังก์ชันบังคับให้ Google Apps Script ขอสิทธิ์ Google Drive และ Google Sheets ครบถ้วน
+ * (เลือกฟังก์ชันนี้แล้วกด Run ครั้งเดียวหลังวางโค้ด หรือเมื่อเจอ Request had insufficient authentication scopes)
+ */
+function authorizeScopes() {
+  DriveApp.getRootFolder();
+  SpreadsheetApp.getActiveSpreadsheet();
+  UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/about?fields=user', {
+    method: 'get',
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+    muteHttpExceptions: true,
+  });
+  Logger.log('อนุญาตสิทธิ์ Google Drive และ Google Sheets เรียบร้อยแล้ว');
+}
+
 function doGet() {
   return jsonResponse({
     ok: true,
