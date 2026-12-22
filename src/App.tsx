@@ -83,9 +83,6 @@ function PhotoArchiveApp() {
   const [isWorkspaceAdmin, setIsWorkspaceAdmin] = useState(false);
   const [isEditingWorkspace, setIsEditingWorkspace] = useState(false);
 
-  const [loginMode, setLoginMode] = useState<'apps_script' | 'google'>(
-    'apps_script'
-  );
   const [appsScriptUser, setAppsScriptUser] = useState<UserProfile | null>(null);
   const [appsScriptError, setAppsScriptError] = useState<string | null>(null);
   const [lastScriptUrl, setLastScriptUrl] = useState(initialEnv.appsScriptUrl);
@@ -97,17 +94,11 @@ function PhotoArchiveApp() {
     needsAuth: googleNeedsAuth,
     isTokenExpired: googleIsTokenExpired,
     isAuthenticating,
-    authError,
-    login,
-    loginWithRedirect,
-    switchAccount,
-    cancelLogin,
     logout,
     getValidToken,
     reconnectGoogleAccess,
     ensureInteractiveToken,
     markTokenExpired,
-    clearAuthError,
   } = useGoogleAuth(workspaceConfig.companyDomain);
 
   const isAppsScriptMode = Boolean(appsScriptUser);
@@ -175,7 +166,6 @@ function PhotoArchiveApp() {
       void logoutAppsScript();
       setAppsScriptUser(null);
       setIsUserManagementOpen(false);
-      setLoginMode('apps_script');
       setAppsScriptError(
         'เซสชันหมดอายุแล้ว กรุณาเข้าสู่ระบบด้วยชื่อผู้ใช้และรหัสผ่านใหม่อีกครั้ง'
       );
@@ -1005,172 +995,31 @@ function PhotoArchiveApp() {
               คลังเก็บไฟล์ภาพและอัลบั้ม
             </h1>
             <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-600">
-              เข้าสู่ระบบด้วยชื่อผู้ใช้และรหัสผ่าน (ไม่ต้องใช้อีเมล Google) หรือเลือกเข้าสู่ระบบด้วยบัญชี Google เพื่อดูโฟลเดอร์ภาพกิจกรรม อัปโหลดหลายไฟล์พร้อมกัน และบันทึกประวัติลง Google Sheets โดยอัตโนมัติ
+              เข้าสู่ระบบด้วยชื่อผู้ใช้และรหัสผ่าน (ไม่ต้องใช้อีเมล Google) เพื่อดูโฟลเดอร์ภาพกิจกรรม อัปโหลดหลายไฟล์พร้อมกัน และบันทึกประวัติลง Google Sheets โดยอัตโนมัติ
             </p>
 
-            {/* ตัวสลับโหมดการเข้าสู่ระบบ */}
-            <div
-              role="tablist"
-              aria-label="วิธีเข้าสู่ระบบ"
-              className="mt-7 inline-flex w-fit items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={loginMode === 'apps_script'}
-                onClick={() => {
-                  setLoginMode('apps_script');
-                  clearAuthError();
-                }}
-                className={`min-h-9 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-                  loginMode === 'apps_script'
-                    ? 'bg-white text-[#1E40AF] shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                เข้าสู่ระบบด้วย User / Pass
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={loginMode === 'google'}
-                onClick={() => {
-                  setLoginMode('google');
-                  setAppsScriptError(null);
-                }}
-                className={`min-h-9 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-                  loginMode === 'google'
-                    ? 'bg-white text-[#1E40AF] shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                เข้าสู่ระบบด้วย Google
-              </button>
-            </div>
-
-            {loginMode === 'apps_script' ? (
-              <div className="mt-5 space-y-4">
-                {appsScriptError && (
-                  <div
-                    role="alert"
-                    className="flex max-w-md items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900"
-                  >
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
-                    <span>{appsScriptError}</span>
-                  </div>
-                )}
-
-                <AppsScriptLoginPanel
-                  defaultScriptUrl={lastScriptUrl}
-                  defaultDriveFolderId={workspaceConfig.driveFolderId}
-                  defaultLogSheetId={workspaceConfig.logSheetId}
-                  onAuthenticated={handleAppsScriptAuthenticated}
-                />
-
-                <div>
-                  <PWAInstallButton variant="inline" />
+            <div className="mt-7 space-y-4">
+              {appsScriptError && (
+                <div
+                  role="alert"
+                  className="flex max-w-md items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+                  <span>{appsScriptError}</span>
                 </div>
+              )}
+
+              <AppsScriptLoginPanel
+                defaultScriptUrl={lastScriptUrl}
+                defaultDriveFolderId={workspaceConfig.driveFolderId}
+                defaultLogSheetId={workspaceConfig.logSheetId}
+                onAuthenticated={handleAppsScriptAuthenticated}
+              />
+
+              <div>
+                <PWAInstallButton variant="inline" />
               </div>
-            ) : (
-              <>
-                {authError && (
-                  <div
-                    role="alert"
-                    className="mt-5 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900"
-                  >
-                    <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" aria-hidden="true" />
-                    <div className="flex-1">
-                      <p className="leading-relaxed">{authError}</p>
-                      <button
-                        type="button"
-                        onClick={clearAuthError}
-                        className="mt-1.5 text-xs font-medium underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
-                      >
-                        รับทราบ
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                <div className="mt-6 flex flex-col items-start gap-3">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <button
-                      type="button"
-                      disabled={isAuthenticating}
-                      onClick={login}
-                      className="inline-flex min-h-12 items-center gap-3 rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-900 shadow-xs transition-colors hover:border-slate-400 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E40AF] disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
-                    >
-                      <svg
-                        className="h-5 w-5 shrink-0"
-                        viewBox="0 0 48 48"
-                        aria-hidden="true"
-                      >
-                        <path
-                          fill="#EA4335"
-                          d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
-                        />
-                        <path
-                          fill="#4285F4"
-                          d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
-                        />
-                        <path
-                          fill="#FBBC05"
-                          d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
-                        />
-                        <path
-                          fill="#34A853"
-                          d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
-                        />
-                      </svg>
-                      {isAuthenticating
-                        ? 'กำลังเชื่อมต่อบัญชี Google...'
-                        : 'เข้าสู่ระบบด้วย Google'}
-                    </button>
-
-                    {isAuthenticating ? (
-                      <button
-                        type="button"
-                        onClick={cancelLogin}
-                        className="inline-flex min-h-12 items-center rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E40AF] whitespace-nowrap"
-                      >
-                        ยกเลิก
-                      </button>
-                    ) : (
-                      <PWAInstallButton variant="inline" />
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-                    {workspaceConfig.companyDomain && (
-                      <span>
-                        จำกัดเฉพาะบัญชีอีเมลบริษัทที่ลงท้ายด้วย{' '}
-                        <span className="font-medium text-slate-900">
-                          @{workspaceConfig.companyDomain}
-                        </span>
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      disabled={isAuthenticating}
-                      onClick={switchAccount}
-                      className="font-medium text-[#1E40AF] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E40AF] disabled:opacity-50"
-                    >
-                      เลือกบัญชี Google อื่น
-                    </button>
-                    {window.self === window.top && (
-                      <button
-                        type="button"
-                        disabled={isAuthenticating}
-                        onClick={loginWithRedirect}
-                        className="font-medium text-slate-600 underline-offset-2 hover:text-[#1E40AF] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E40AF] disabled:opacity-50"
-                      >
-                        เข้าสู่ระบบแบบเปิดหน้าใหม่ (สำหรับมือถือ)
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </>
-            )}
+            </div>
           </div>
 
           <div className="flex flex-1 items-center justify-center lg:items-stretch">
