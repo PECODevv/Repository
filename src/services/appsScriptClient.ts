@@ -41,7 +41,7 @@ interface BridgeBaseResponse {
   code?: string;
 }
 
-const MAX_APPS_SCRIPT_UPLOAD_BYTES = 15 * 1024 * 1024;
+export const MAX_APPS_SCRIPT_UPLOAD_BYTES = 25 * 1024 * 1024;
 
 // เก็บ Session Token ไว้เฉพาะในหน่วยความจำ (RAM) เท่านั้น ไม่บันทึกลง localStorage / sessionStorage
 let memorySessionToken: string | null = null;
@@ -178,7 +178,7 @@ function base64ToObjectUrl(image: RawBase64Image): string {
 export async function blobToBase64(blob: Blob): Promise<string> {
   if (blob.size > MAX_APPS_SCRIPT_UPLOAD_BYTES) {
     throw new Error(
-      'ไฟล์ภาพมีขนาดเกิน 15 MB สำหรับการอัปโหลดผ่านโหมด User / Pass กรุณาย่อขนาดภาพก่อนอัปโหลด'
+      'ไฟล์ภาพมีขนาดเกิน 25 MB สำหรับการอัปโหลดผ่านโหมด User / Pass กรุณาย่อขนาดภาพก่อนอัปโหลด'
     );
   }
   return new Promise((resolve, reject) => {

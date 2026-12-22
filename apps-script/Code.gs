@@ -34,8 +34,8 @@ var SESSION_TTL_SECONDS = 6 * 60 * 60; // 6 ชั่วโมง
 var MAX_LOGIN_FAILS = 5;
 var LOGIN_LOCKOUT_SECONDS = 10 * 60; // 10 นาที
 var HASH_ITERATIONS = 500;
-var MAX_UPLOAD_BYTES = 15 * 1024 * 1024; // 15 MB ต่อไฟล์สำหรับ Apps Script bridge
-var MAX_INLINE_PREVIEW_BYTES = 18 * 1024 * 1024; // 18 MB สูงสุดในการส่งกลับแบบ base64
+var MAX_UPLOAD_BYTES = 25 * 1024 * 1024; // 25 MB ต่อไฟล์สำหรับ Apps Script bridge
+var MAX_INLINE_PREVIEW_BYTES = 25 * 1024 * 1024; // 25 MB สูงสุดในการส่งกลับแบบ base64
 
 var DRIVE_FILES_API = 'https://www.googleapis.com/drive/v3/files';
 var DRIVE_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3/files';
@@ -1292,8 +1292,26 @@ function fetchImageBase64FromDrive(fileId, preferFull, thumbSize) {
 
   var fileSize = Number(meta.size || 0);
   if (fileSize > MAX_INLINE_PREVIEW_BYTES) {
+    if (meta.thumbnailLink) {
+      var largeThumbUrl = buildSizedThumbUrl(meta.thumbnailLink, 2400);
+      var largeThumbRes = UrlFetchApp.fetch(largeThumbUrl, {
+        method: 'get',
+        headers: getOAuthHeaders(),
+        muteHttpExceptions: true,
+      });
+      if (largeThumbRes.getResponseCode() >= 200 && largeThumbRes.getResponseCode() < 300) {
+        var largeThumbBlob = largeThumbRes.getBlob();
+        var largeThumbBytes = largeThumbBlob.getBytes();
+        if (largeThumbBytes && largeThumbBytes.length > 0) {
+          return {
+            mimeType: largeThumbBlob.getContentType() || 'image/jpeg',
+            base64Data: Utilities.base64Encode(largeThumbBytes),
+          };
+        }
+      }
+    }
     throw new Error(
-      'ไฟล์ภาพมีขนาดใหญ่เกินกว่า 18 MB สำหรับเปิดผ่านโหมดนี้ กรุณาเปิดไฟล์จาก Google Drive โดยตรง'
+      'ไฟล์ภาพมีขนาดใหญ่เกินกว่า 25 MB สำหรับเปิดผ่านโหมดนี้ กรุณาเปิดไฟล์จาก Google Drive โดยตรง'
     );
   }
 
@@ -1563,7 +1581,7 @@ function handleUploadPhoto(session, payload) {
     throw new Error(
       'ไฟล์ "' +
         fileName +
-        '" มีขนาดเกิน 15 MB สำหรับการอัปโหลดผ่านโหมด User / Pass กรุณาย่อขนาดภาพก่อนอัปโหลด'
+        '" มีขนาดเกิน 25 MB สำหรับการอัปโหลดผ่านโหมด User / Pass กรุณาย่อขนาดภาพก่อนอัปโหลด'
     );
   }
 

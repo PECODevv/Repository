@@ -5,6 +5,7 @@ import {
   asCreateFolder,
   asLogUploadBatch,
   asUploadPhoto,
+  MAX_APPS_SCRIPT_UPLOAD_BYTES,
 } from '../services/appsScriptClient';
 import {
   createAlbumFolder,
@@ -128,8 +129,14 @@ export function UploadModal({
     const files = event.target.files;
     if (!files || files.length === 0) return;
 
-    const { validFiles, skippedCount, skippedReasons } =
-      validateSelectedFiles(files);
+    const maxBytes = isAppsScriptMode
+      ? MAX_APPS_SCRIPT_UPLOAD_BYTES
+      : undefined;
+    const maxLabel = isAppsScriptMode ? '25 MB' : '50 MB';
+    const { validFiles, skippedCount, skippedReasons } = validateSelectedFiles(
+      files,
+      maxBytes
+    );
 
     setErrorMessage(null);
     if (skippedCount > 0) {
@@ -139,7 +146,7 @@ export function UploadModal({
           ? ` และอีก ${skippedReasons.length - 3} ไฟล์`
           : '';
       setSkippedNotice(
-        `ข้ามไฟล์ที่ไม่ผ่านเงื่อนไขจำนวน ${skippedCount} ไฟล์ (${preview}${suffix}) — รองรับเฉพาะ JPG, PNG, WebP, GIF, HEIC/HEIF ขนาดไม่เกิน 25 MB และไม่ใช่ไฟล์ว่าง`
+        `ข้ามไฟล์ที่ไม่ผ่านเงื่อนไขจำนวน ${skippedCount} ไฟล์ (${preview}${suffix}) — รองรับเฉพาะ JPG, PNG, WebP, GIF, HEIC/HEIF ขนาดไม่เกิน ${maxLabel} และไม่ใช่ไฟล์ว่าง`
       );
     } else {
       setSkippedNotice(null);
@@ -464,8 +471,8 @@ export function UploadModal({
             </span>
             <p className="mt-0.5 text-xs text-slate-500">
               {isAppsScriptMode
-                ? 'รองรับ JPG, PNG, WebP, GIF และ HEIC/HEIF (แปลงเป็น JPG ให้อัตโนมัติ) ขนาดแนะนำไม่เกิน 15 MB ต่อไฟล์ในโหมด User / Pass'
-                : 'รองรับ JPG, PNG, WebP, GIF และ HEIC/HEIF (แปลงเป็น JPG ให้อัตโนมัติ) ขนาดไม่เกิน 25 MB ต่อไฟล์'}
+                ? 'รองรับ JPG, PNG, WebP, GIF และ HEIC/HEIF (แปลงเป็น JPG ให้อัตโนมัติ) ขนาดไม่เกิน 25 MB ต่อไฟล์ในโหมด User / Pass'
+                : 'รองรับ JPG, PNG, WebP, GIF และ HEIC/HEIF (แปลงเป็น JPG ให้อัตโนมัติ) ขนาดไม่เกิน 50 MB ต่อไฟล์'}
             </p>
 
             <input

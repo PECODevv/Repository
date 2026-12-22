@@ -1,4 +1,4 @@
-const MAX_FILE_BYTES = 25 * 1024 * 1024; // 25 MB
+const MAX_FILE_BYTES = 50 * 1024 * 1024; // 50 MB (สำหรับโหมด Google Drive โดยตรง)
 
 const ALLOWED_MIME_TYPES = new Set([
   'image/jpeg',
@@ -112,7 +112,10 @@ export interface ValidatedFilesResult {
   skippedReasons: string[];
 }
 
-export function validateSelectedFiles(files: FileList | File[]): ValidatedFilesResult {
+export function validateSelectedFiles(
+  files: FileList | File[],
+  maxFileBytes = MAX_FILE_BYTES
+): ValidatedFilesResult {
   const validFiles: File[] = [];
   const skippedReasons: string[] = [];
   let skippedCount = 0;
@@ -134,10 +137,12 @@ export function validateSelectedFiles(files: FileList | File[]): ValidatedFilesR
       continue;
     }
 
-    if (file.size > MAX_FILE_BYTES) {
+    if (file.size > maxFileBytes) {
       skippedCount += 1;
       skippedReasons.push(
-        `${file.name} (ขนาด ${formatFileSize(file.size)} เกิน 25 MB)`
+        `${file.name} (ขนาด ${formatFileSize(file.size)} เกิน ${Math.round(
+          maxFileBytes / (1024 * 1024)
+        )} MB)`
       );
       continue;
     }
