@@ -3,13 +3,31 @@ import App from './App.tsx';
 import './index.css';
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  const win = window as Window & { __photoArchiveUploading?: boolean };
   const hadController = Boolean(navigator.serviceWorker.controller);
   let hasReloaded = false;
+  let pendingReload = false;
 
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!hadController || hasReloaded) return;
+  const triggerReload = () => {
+    if (hasReloaded) return;
+    if (win.__photoArchiveUploading) {
+      pendingReload = true;
+      return;
+    }
     hasReloaded = true;
     window.location.reload();
+  };
+
+  window.addEventListener('photo-archive-upload-idle', () => {
+    if (pendingReload) {
+      pendingReload = false;
+      triggerReload();
+    }
+  });
+
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) return;
+    triggerReload();
   });
 
   window.addEventListener('load', () => {

@@ -115,6 +115,32 @@ export function UploadModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, isUploading, onClose]);
 
+  useEffect(() => {
+    if (!isUploading) return;
+
+    const win = window as Window & { __photoArchiveUploading?: boolean };
+    win.__photoArchiveUploading = true;
+
+    const prevHtmlOverscroll = document.documentElement.style.overscrollBehaviorY;
+    const prevBodyOverscroll = document.body.style.overscrollBehaviorY;
+    document.documentElement.style.overscrollBehaviorY = 'none';
+    document.body.style.overscrollBehaviorY = 'none';
+
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+
+    return () => {
+      win.__photoArchiveUploading = false;
+      document.documentElement.style.overscrollBehaviorY = prevHtmlOverscroll;
+      document.body.style.overscrollBehaviorY = prevBodyOverscroll;
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.dispatchEvent(new CustomEvent('photo-archive-upload-idle'));
+    };
+  }, [isUploading]);
+
   const resetAndClose = () => {
     if (isUploading) return;
     setAlbumNameInput('');
@@ -596,6 +622,9 @@ export function UploadModal({
                   }}
                 />
               </div>
+              <p className="mt-2 text-[11px] text-slate-600">
+                กรุณาอย่าปิดหน้านี้หรือกดรีเฟรชจนกว่าการอัปโหลดจะเสร็จสมบูรณ์
+              </p>
             </div>
           )}
         </div>
