@@ -8,7 +8,6 @@ import {
   FolderHeart,
   FolderOpen,
   FolderPlus,
-  Images,
   LogOut,
   Menu,
   RefreshCw,
@@ -17,9 +16,6 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import previewAtriumImg from './assets/images/gallery_studio_architecture_1797583172761.jpg';
-import previewWorkshopImg from './assets/images/gallery_office_workshop_1797583171310.jpg';
-import previewSeminarImg from './assets/images/gallery_company_seminar_1797583172478.jpg';
 import { AlbumList } from './components/AlbumList';
 import { AlbumView } from './components/AlbumView';
 import { AppsScriptLoginPanel } from './components/AppsScriptLoginPanel';
@@ -986,97 +982,37 @@ function PhotoArchiveApp() {
           </div>
         </header>
 
-        <main className="mx-auto flex max-w-6xl flex-col gap-12 px-4 py-12 sm:px-6 lg:flex-row lg:items-center lg:py-16">
-          <div className="flex flex-1 flex-col justify-center">
-            <p className="text-xs font-semibold text-[#1E40AF]">
-              พื้นที่จัดการคลังภาพบริษัท · เชื่อมต่อ Google Drive และ Google Sheets
-            </p>
-            <h1 className="mt-3 font-display text-3xl font-bold leading-tight tracking-tight text-slate-900 sm:text-5xl">
-              คลังเก็บไฟล์ภาพและอัลบั้ม
-            </h1>
-            <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-600">
-              เข้าสู่ระบบด้วยชื่อผู้ใช้และรหัสผ่าน (ไม่ต้องใช้อีเมล Google) เพื่อดูโฟลเดอร์ภาพกิจกรรม อัปโหลดหลายไฟล์พร้อมกัน และบันทึกประวัติลง Google Sheets โดยอัตโนมัติ
-            </p>
+        <main className="mx-auto flex max-w-lg flex-col justify-center px-4 py-12 sm:px-6 lg:py-16">
+          <p className="text-xs font-semibold text-[#1E40AF]">
+            พื้นที่จัดการคลังภาพบริษัท · เชื่อมต่อ Google Drive และ Google Sheets
+          </p>
+          <h1 className="mt-3 font-display text-3xl font-bold leading-tight tracking-tight text-slate-900 sm:text-4xl">
+            คลังเก็บไฟล์ภาพและอัลบั้ม
+          </h1>
+          <p className="mt-4 text-sm leading-relaxed text-slate-600 sm:text-base">
+            เข้าสู่ระบบด้วยชื่อผู้ใช้และรหัสผ่าน (ไม่ต้องใช้อีเมล Google) เพื่อดูโฟลเดอร์ภาพกิจกรรม อัปโหลดหลายไฟล์พร้อมกัน และบันทึกประวัติลง Google Sheets โดยอัตโนมัติ
+          </p>
 
-            <div className="mt-7 space-y-4">
-              {appsScriptError && (
-                <div
-                  role="alert"
-                  className="flex max-w-md items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900"
-                >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
-                  <span>{appsScriptError}</span>
-                </div>
-              )}
-
-              <AppsScriptLoginPanel
-                defaultScriptUrl={lastScriptUrl}
-                defaultDriveFolderId={workspaceConfig.driveFolderId}
-                defaultLogSheetId={workspaceConfig.logSheetId}
-                onAuthenticated={handleAppsScriptAuthenticated}
-              />
-
-              <div>
-                <PWAInstallButton variant="inline" />
+          <div className="mt-7 space-y-4">
+            {appsScriptError && (
+              <div
+                role="alert"
+                className="flex max-w-md items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+                <span>{appsScriptError}</span>
               </div>
-            </div>
-          </div>
+            )}
 
-          <div className="flex flex-1 items-center justify-center lg:items-stretch">
-            <div className="w-full max-w-lg">
-              <div className="grid grid-cols-2 gap-3.5">
-                <div className="relative col-span-2 aspect-4/3 overflow-hidden rounded-xl border border-slate-200 bg-white">
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-0 flex items-center justify-center text-slate-300"
-                  >
-                    <Images className="h-10 w-10" />
-                  </div>
-                  <img
-                    src={previewAtriumImg}
-                    alt="โถงสำนักงานร่วมสมัยภายในบริษัทสำหรับจัดเก็บภาพกิจกรรม"
-                    referrerPolicy="no-referrer"
-                    className="relative h-full w-full object-cover"
-                  />
-                </div>
+            <AppsScriptLoginPanel
+              defaultScriptUrl={lastScriptUrl}
+              defaultDriveFolderId={workspaceConfig.driveFolderId}
+              defaultLogSheetId={workspaceConfig.logSheetId}
+              onAuthenticated={handleAppsScriptAuthenticated}
+            />
 
-                <div className="relative aspect-4/3 overflow-hidden rounded-xl border border-slate-200 bg-white">
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-0 flex items-center justify-center text-slate-300"
-                  >
-                    <Images className="h-7 w-7" />
-                  </div>
-                  <img
-                    src={previewWorkshopImg}
-                    alt="บรรยากาศการประชุมเชิงปฏิบัติการของทีมงาน"
-                    referrerPolicy="no-referrer"
-                    className="relative h-full w-full object-cover"
-                  />
-                </div>
-
-                <div className="relative aspect-4/3 overflow-hidden rounded-xl border border-slate-200 bg-white">
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-0 flex items-center justify-center text-slate-300"
-                  >
-                    <Images className="h-7 w-7" />
-                  </div>
-                  <img
-                    src={previewSeminarImg}
-                    alt="งานสัมมนาและการบรรยายภายในบริษัท"
-                    referrerPolicy="no-referrer"
-                    className="relative h-full w-full object-cover"
-                  />
-                </div>
-              </div>
-
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                <span className="font-medium text-slate-700">
-                  จัดการโฟลเดอร์ภาพเป็นตารางและมุมมองการ์ดในหน้าเดียว
-                </span>
-                <span>อัปโหลดและบันทึก Log อัตโนมัติ</span>
-              </div>
+            <div>
+              <PWAInstallButton variant="inline" />
             </div>
           </div>
         </main>
